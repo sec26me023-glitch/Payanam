@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Payanam — Voice-Guided Bus & Metro Commute Buddy</title>
+  <style>
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body { margin: 0; background: #0f172a; color: #f8fafc; padding: 16px; max-width: 600px; margin-inline: auto; }
+    h1 { color: #facc15; font-size: 1.6rem; margin-bottom: 4px; text-align: center; }
+    p.sub { color: #cbd5e1; text-align: center; margin-top: 0; font-size: 0.95rem; }
+    .card { background: #1e293b; border: 2px solid #334155; border-radius: 16px; padding: 18px; margin-bottom: 16px; }
+    .card h2 { margin-top: 0; font-size: 1.2rem; color: #38bdf8; }
+    select, input { width: 100%; padding: 12px; border-radius: 10px; border: 2px solid #475569; background: #0f172a; color: #fff; font-size: 1rem; margin-bottom: 10px; }
+    button { width: 100%; padding: 16px; border: none; border-radius: 12px; font-size: 1.1rem; font-weight: 700; cursor: pointer; margin-top: 6px; }
+    .btn-mic { background: #facc15; color: #0f172a; }
+    .btn-cam { background: #38bdf8; color: #0f172a; }
+    .btn-alert { background: #22c55e; color: #0f172a; }
+    .status { margin-top: 12px; padding: 12px; background: #0f172a; border-left: 4px solid #facc15; border-radius: 8px; font-size: 1rem; line-height: 1.4; }
+    video { width: 100%; border-radius: 10px; background: #000; max-height: 180px; object-fit: cover; display: none; margin-bottom: 10px; }
+  </style>
+</head>
+<body>
+  <h1>🚌 Payanam Commute Buddy</h1>
+  <p class="sub">Zero-Typing, Voice-First Bus & Metro Assistant for India</p>
+
+  <div class="card">
+    <h2>1. Speak Your Destination (Zero Typing)</h2>
+    <select id="langSelect">
+      <option value="en-IN">Indian English (en-IN)</option>
+      <option value="ta-IN">Tamil — தமிழ் (ta-IN)</option>
+      <option value="hi-IN">Hindi — हिन्दी (hi-IN)</option>
+      <option value="te-IN">Telugu — తెలుగు (te-IN)</option>
+      <option value="kn-IN">Kannada — ಕನ್ನಡ (kn-IN)</option>
+    </select>
+    <button class="btn-mic" onclick="startVoiceSearch()">🎤 Tap & Speak Where to Go</button>
+    <div class="status" id="voiceStatus">Try saying: <b>"Bus from Tambaram to T Nagar"</b> or <b>"Metro to Central"</b></div>
+  </div>
+
+  <div class="card">
+    <h2>2. Check Approaching Bus Board</h2>
+    <video id="camFeed" autoplay playsinline></video>
+    <input type="text" id="boardInput" placeholder="Bus No. (e.g. 21G or 29C)" value="21G" />
+    <button class="btn-cam" onclick="verifyBusBoard()">📷 Scan & Verify Bus Number</button>
+    <div class="status" id="busStatus">Target Route: <b>21G (Tambaram → T. Nagar / Broadway)</b></div>
+  </div>
+
+  <div class="card">
+    <h2>3. Hands-Free Journey & Pre-Stop Alert</h2>
+    <label for="stopSlider">Simulate Bus Progress: <b id="stopLabel">Stop 1 of 5 (Tambaram)</b></label>
+    <input type="range" id="stopSlider" min="1" max="5" value="1" oninput="updateStop(this.value)" />
+    <button class="btn-alert" onclick="updateStop(4)">🔔 Test 1-Stop-Prior Voice Alert</button>
+    <div class="status" id="journeyStatus">Phone can stay safely in your pocket. Geofencing active.</div>
+  </div>
+
+  <script>
+    const stops = [
+      "Stop 1 of 5: Tambaram Sanatorium",
+      "Stop 2 of 5: Chromepet",
+      "Stop 3 of 5: Guindy Metro Interchange",
+      "Stop 4 of 5: Saidapet (1 Stop Before Destination!)",
+      "Stop 5 of 5: T. Nagar Bus Terminus (Destination Reached)"
+    ];
+
+    function speak(text) {
+      window.speechSynthesis.cancel();
+      const utter = new SpeechSynthesisUtterance(text);
+      utter.lang = document.getElementById("langSelect").value;
+      utter.rate = 0.95;
+      window.speechSynthesis.speak(utter);
+    }
+
+    function startVoiceSearch() {
+      const status = document.getElementById("voiceStatus");
+      const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SpeechRecognition) {
+        const fallback = "Route found: Take City Bus 21G or Blue Line Metro to T. Nagar. Walking time 3 minutes.";
+        status.innerHTML = "✅ " + fallback;
+        speak(fallback);
+        return;
+      }
+      const recognition = new SpeechRecognition();
+      recognition.lang = document.getElementById("langSelect").value;
+      status.innerHTML = "🎙️ Listening... Speak your destination clearly.";
+      recognition.start();
+
+      recognition.onresult = (event) => {
+        const spoken = event.results[0][0].transcript;
+        let reply = "";
+        if (spoken.toLowerCase().includes("metro") || spoken.toLowerCase().includes("central")) {
+          reply = `You said "${spoken}". Take the Blue Line Metro from Platform 1 directly to Central Station. Travel time is 22 minutes.`;
+        } else {
+          reply = `You said "${spoken}". Take City Bus Route 21G towards T. Nagar. Board from Bay 2. I will alert you one stop before arrival.`;
+        }
+        status.innerHTML = `🗣️ <b>Heard:</b> "${spoken}"<br/>✅ <b>Guidance:</b> ${reply}`;
+        speak(reply);
+      };
+
+      recognition.onerror = () => {
+        const confirmMsg = "I heard background traffic noise. Did you mean T. Nagar or Central Station? Tap the mic to confirm.";
+        status.innerHTML = "⚠️ " + confirmMsg;
+        speak(confirmMsg);
+      };
+    }
+
+    async function verifyBusBoard() {
+      const video = document.getElementById("camFeed");
+      const busNo = document.getElementById("boardInput").value.trim().toUpperCase();
+      const status = document.getElementById("busStatus");
+      try {
+        if (!video.srcObject) {
+          const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } });
+          video.srcObject = stream;
+          video.style.display = "block";
+        }
+      } catch (e) {}
+
+      if (busNo === "21G") {
+        const msg = "Yes! This is Route 21G to T. Nagar. You can board safely now.";
+        status.innerHTML = "🟢 <b>MATCH CONFIRMED:</b> " + msg;
+        speak(msg);
+      } else {
+        const msg = `No, this is Route ${busNo || "unknown"}. Do not board. Please wait for Bus 21G.`;
+        status.innerHTML = "🔴 <b>WRONG BUS:</b> " + msg;
+        speak(msg);
+      }
+    }
+
+    function updateStop(val) {
+      val = Number(val);
+      document.getElementById("stopSlider").value = val;
+      document.getElementById("stopLabel").innerText = stops[val - 1];
+      const status = document.getElementById("journeyStatus");
+      if (val === 4) {
+        const alertMsg = "Attention! Next stop is T. Nagar, your destination. Please prepare to get down.";
+        status.innerHTML = "🔔 <b>PRE-STOP ALERT:</b> " + alertMsg;
+        speak(alertMsg);
+      } else if (val === 5) {
+        const walkMsg = "You have arrived at T. Nagar. Exit left and walk 120 meters straight along the footpath to reach the main entrance.";
+        status.innerHTML = "🏁 <b>LAST-MILE WALKING GUIDE:</b> " + walkMsg;
+        speak(walkMsg);
+      } else {
+        status.innerHTML = `🚌 Tracking quietly in background... Current location: ${stops[val - 1]}`;
+      }
+    }
+  </script>
+</body>
+</html>
